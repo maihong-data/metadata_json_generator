@@ -1,6 +1,6 @@
 # IPCC Input Data Metadata JSON Generator
 
-[IPCC Input Data Metadata JSON Generator](https://YOUR_USERNAME.github.io/maihong-data/metadata_json_generator.html)
+[IPCC Input Data Metadata JSON Generator](https://maihong-data.github.io/metadata_json_generator/metadata_json_generator.html)
 
 A single-file, browser-based tool for authoring metadata for one figure/table and exporting it as a JSON record. All processing happens locally in the browser; no data is uploaded anywhere.
 
