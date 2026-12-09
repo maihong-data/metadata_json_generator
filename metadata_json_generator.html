@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IPCC Input Data Metadata JSON Generator</title>
+  <style>
+    :root { --bg:#f6f8fb; --card:#fff; --ink:#1f2a37; --muted:#5f6b7a; --line:#d9e1ea; --accent:#1f6fb2; --accent2:#165d95; --danger:#b42318; --ok:#1a7f46; --soft:#eef5fb; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color:var(--ink); background:var(--bg); line-height:1.4; }
+    .wrap { max-width: 1120px; margin: 24px auto 48px; padding: 0 16px; }
+    h1 { margin:0 0 6px; font-size: 1.7rem; }
+    .lead { margin:0 0 18px; color:var(--muted); }
+    .toolbar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin: 14px 0 18px; }
+    button { border:1px solid var(--accent); background:var(--accent); color:#fff; padding:9px 14px; border-radius:6px; font-size:0.95rem; cursor:pointer; }
+    button:hover { background:var(--accent2); }
+    button.secondary { background:#fff; color:var(--accent); }
+    button.danger { background:#fff; color:var(--danger); border-color:#d8a7a3; }
+    button.small { padding:6px 10px; font-size:0.85rem; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px; margin-bottom:16px; box-shadow:0 1px 2px rgba(0,0,0,.03); }
+    .record-head { display:flex; justify-content:space-between; gap:10px; align-items:center; margin-bottom:10px; }
+    .record-head h2 { margin:0; font-size:1.1rem; }
+    .grid { display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:14px 16px; }
+    .field { min-width:0; }
+    .field.full { grid-column: 1 / -1; }
+    label { display:block; font-weight:600; margin-bottom:4px; font-size:0.92rem; }
+    .req { color:var(--danger); margin-left:3px; }
+    .hint { color:var(--muted); font-size:0.8rem; margin-top:4px; }
+    input[type="text"], input[type="number"], select, textarea {
+      width:100%; padding:9px 10px; border:1px solid #c7d3df; border-radius:6px; font:inherit; font-size:0.93rem; background:#fff; color:var(--ink);
+    }
+    textarea { min-height:72px; resize:vertical; }
+    input:focus, select:focus, textarea:focus { outline:2px solid #cfe5f7; border-color:var(--accent); }
+    .geo { display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap:10px; }
+    .geo label { font-weight:500; font-size:0.82rem; color:var(--muted); }
+    .status { margin-top:10px; font-size:0.9rem; min-height:1.2em; }
+    .status.err { color:var(--danger); white-space:pre-line; }
+    .status.ok { color:var(--ok); }
+    .footer-note { color:var(--muted); font-size:0.82rem; margin-top:10px; }
+    .hidden { display:none !important; }
+    details { margin-top: 10px; }
+    summary { cursor:pointer; color:var(--accent2); font-size:0.9rem; }
+    pre { background:#f3f6f9; border:1px solid var(--line); padding:12px; border-radius:6px; overflow:auto; font-size:0.82rem; }
+    .doc-row { display:flex; gap:8px; align-items:flex-start; margin-bottom:8px; }
+    .doc-row textarea { min-height:54px; }
+    .subsection { border:1px solid #dbe6f1; border-radius:8px; padding:14px; background:#fbfdff; margin-top:6px; }
+    .sub-head { display:flex; justify-content:space-between; gap:10px; align-items:center; margin-bottom:10px; }
+    .sub-head h3 { margin:0; font-size:1rem; color:#234; }
+    .source-entry { border:1px solid #d7e3ef; border-radius:8px; padding:14px; background:#fff; margin-bottom:12px; }
+    .source-entry:last-child { margin-bottom:0; }
+    .source-head { display:flex; justify-content:space-between; gap:10px; align-items:center; margin-bottom:10px; }
+    .source-head h4 { margin:0; font-size:0.95rem; color:#2a4a66; }
+    .inline-note { font-size:0.85rem; color:#7a4a00; background:#fff8e8; border:1px solid #f0dfb8; padding:10px 12px; border-radius:6px; }
+    @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } .geo { grid-template-columns: repeat(2, minmax(0,1fr)); } .doc-row { flex-direction:column; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>IPCC Input Data Metadata JSON Generator</h1>
+    <p class="lead">Fill in metadata for one figure/table. Add one data source entry per dataset used. Fields marked <span class="req">*</span> are mandatory (based on category). For non-data-based figures/tables, no other fields are required.</p>
+
+    <div id="records"></div>
+
+    <div class="toolbar">
+      <button id="previewBtn" class="secondary" type="button">Preview JSON</button>
+      <span id="globalStatus" class="status"></span>
+    </div>
+
+    <details id="previewWrap">
+      <summary>JSON preview</summary>
+      <pre id="previewOut">[]</pre>
+    </details>
+    <p class="footer-note">Schema source: <code>Input data metadata schema_Draft_forJSON.xlsx</code> (Main). Generated locally in your browser; no data is uploaded.</p>
+
+    <div class="toolbar" style="margin-top:18px;">
+      <button id="downloadBtn" type="button">Download JSON</button>
+      <span id="filenameHint" class="hint"></span>
+    </div>
+  </div>
+
+<script>
+const ELEMENT_TYPES = ["Figure","Table"];
+const CMIP_CATEGORIES = ["CMIP7","CMIP6/CMIP6Plus","CODEX-CMIP6"];
+const CMIP_TOKEN_COUNTS = { "CMIP7": 13, "CMIP6/CMIP6Plus": 10, "CODEX-CMIP6": 12 };
+const CMIP_EXAMPLES = {
+  "CMIP7": {
+    id: "MIP-DRS7.CMIP7.ScenarioMIP.UKNCSP.UKESM1-3-LL.scen7-vl.r4i1p1f1.glb.mon.zos.tavg-u-hxy-sea.g126.v20261030",
+    pid: "hdl:21.14107/2205fd5e-17e3-38cf-b74a-bf1b9c4d2c20"
+  },
+  "CMIP6/CMIP6Plus": {
+    id: "CMIP6.CMIP.EC-Earth-Consortium.EC-Earth3.historical.r120i1p1f1.Amon.rsdt.gr.v20200412|eagle.alcf.anl.gov",
+    pid: "[hdl:21.14100/a31d6f22-4066-3e30-913f-501509086357]"
+  },
+  "CODEX-CMIP6": {
+    id: "CORDEX-CMIP6.DD.NAM-12.OURANOS.NorESM2-MM.ssp370.r1i1p1f1.CRCM5-SN.v1-r1.mon.zmla.v20260217",
+    pid: "hdl:21.14103/b9146f45-a355-348e-93c7-59140715dc78"
+  }
+};
+const DATA_REP = [
+  {value:"data-based", label:"data-based"},
+  {value:"non-data-based", label:"non-data-based"}
+];
+const LICENSES = [
+  "CC BY 4.0","CC BY-SA 4.0","CC BY-NC 4.0","CC BY-NC-SA 4.0","CC BY-ND 4.0",
+  "CC0 1.0 (Public Domain)","Open Government Licence (OGL)","Other (type below)"
+];
+
+let recordCount = 0;
+function uid(prefix){ return prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2,7); }
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function sourceTemplate(sid){
+  return `
+  <div class="source-entry" data-sid="${sid}">
+    <div class="source-head">
+      <h4>Data source</h4>
+      <button type="button" class="danger small remove-source">Remove</button>
+    </div>
+    <div class="grid">
+      <div class="field">
+        <label for="cat_${sid}">Data Source Category <span class="req">*</span></label>
+        <select id="cat_${sid}" class="cat">
+          <option value="CMIP7">CMIP7</option>
+          <option value="CMIP6/CMIP6Plus">CMIP6/CMIP6Plus</option>
+          <option value="CODEX-CMIP6">CODEX-CMIP6</option>
+          <option value="Other">Other</option>
+        </select>
+        <div class="hint">CMIP7 / CMIP6/CMIP6Plus / CODEX-CMIP6: fill CMIP fields. Other: fill Non-CMIP fields.</div>
+      </div>
+      <div class="field"></div>
+
+      <div class="field noncmip-only">
+        <label for="input_name_${sid}">Input Data Name <span class="req">*</span></label>
+        <input type="text" id="input_name_${sid}" placeholder="e.g. Historical CO2 emissions" />
+        <div class="hint">Name of the dataset, database, model, simulation.</div>
+      </div>
+      <div class="field noncmip-only">
+        <label for="doi_${sid}">DOI <span class="req">*</span></label>
+        <input type="text" id="doi_${sid}" placeholder="e.g. https://doi.org/10.59327/..." />
+        <div class="hint">Format: https://doi.org/...</div>
+      </div>
+
+      <div class="field noncmip-only">
+        <label for="variable_${sid}">Variable <span class="req">*</span></label>
+        <input type="text" id="variable_${sid}" placeholder="e.g. ta, pr, psl" />
+        <div class="hint">Physical variable short name (tas, pr, psl, ...).</div>
+      </div>
+      <div class="field noncmip-only">
+        <label for="version_${sid}">Version <span class="req">*</span></label>
+        <input type="text" id="version_${sid}" placeholder="e.g. 20200817, v1.0, or access date" />
+        <div class="hint">Dataset version date stamp or URL last access date (free text).</div>
+      </div>
+
+      <div class="field noncmip-only">
+        <label for="license_${sid}">License type</label>
+        <select id="license_${sid}" class="license-select">
+          <option value="">-- Select a license --</option>
+          ${LICENSES.map(l=>`<option value="${esc(l)}">${esc(l)}</option>`).join('')}
+        </select>
+        <input type="text" id="license_other_${sid}" class="license-other hidden" style="margin-top:8px;" placeholder="Type license name/URL" />
+        <div class="hint">Choose from list or select "Other" to type your own.</div>
+      </div>
+      <div class="field noncmip-only"></div>
+
+      <div class="field full cmip-only hidden">
+        <label for="cmip_drs_${sid}">CMIP Data ID <span class="req">*</span></label>
+        <input type="text" id="cmip_drs_${sid}" placeholder="Project.MIP.Institute.Model.Experiment.Member.Table.Variable.Grid.Version" />
+        <div class="hint">Full DRS path. For CMIP7, ID is 13 dot-separated tokens; For CMIP6 and CMIP6Plus, ID is 10 dot separate tokens|Data Node; For CODEX CMIP6, ID is 12 dot-separate token.</div>
+      </div>
+      <div class="field full cmip-only hidden">
+        <label for="tracking_id_${sid}">CMIP Dataset PID <span class="req">*</span></label>
+        <input type="text" id="tracking_id_${sid}" placeholder="e.g. 21.14100/ce520bda-fe2c-37a5-9200-32bd56846dea" />
+        <div class="hint">The Persistent Identifier (PID) of the dataset records itself in the ESGF/datastore.</div>
+      </div>
+
+      <div class="field full noncmip-only">
+        <label>Geographical coverage <span class="req">*</span></label>
+        <div class="geo">
+          <div><label for="lat_n_${sid}">North latitude</label><input type="number" id="lat_n_${sid}" step="any" min="-90" max="90" placeholder="e.g. 90" /></div>
+          <div><label for="lat_s_${sid}">South latitude</label><input type="number" id="lat_s_${sid}" step="any" min="-90" max="90" placeholder="e.g. -90" /></div>
+          <div><label for="lon_e_${sid}">East longitude</label><input type="number" id="lon_e_${sid}" step="any" min="-180" max="180" placeholder="e.g. 180" /></div>
+          <div><label for="lon_w_${sid}">West longitude</label><input type="number" id="lon_w_${sid}" step="any" min="-180" max="180" placeholder="e.g. -180" /></div>
+        </div>
+        <div class="hint">Latitude: -90 to 90. Longitude: -180 to 180. Use global extent (-90/90/-180/180) if applicable.</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function recordTemplate(id, n){
+  return `
+  <div class="card record" data-id="${id}">
+    <div class="grid">
+      <div class="field">
+        <label for="report_${id}">Report <span class="req">*</span></label>
+        <select id="report_${id}" class="report-select">
+          <option value="">-- Select --</option>
+          <option value="Main report">Main report</option>
+          <option value="SPM">SPM</option>
+          <option value="TS">TS</option>
+        </select>
+        <div class="hint">Select the report this figure/table belongs to.</div>
+      </div>
+      <div class="field chapter-field hidden">
+        <label for="chapter_${id}">Chapter <span class="req">*</span></label>
+        <select id="chapter_${id}" class="chapter-select">
+          <option value="">-- Select --</option>
+          ${['Chapter 1','Chapter 2','Chapter 3','Chapter 4','Chapter 5','Chapter 6','Chapter 7','Chapter 8','Chapter 9','Chapter 10','Interactive Atlas (AI)'].map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('')}
+        </select>
+        <div class="hint">For the main report, select a chapter (1–10) or Interactive Atlas.</div>
+      </div>
+      <div class="field location-field">
+        <label for="element_location_${id}">Element location <span class="req">*</span></label>
+        <select id="element_location_${id}" class="element-location">
+          <option value="Main Chapter">Main Chapter</option>
+          <option value="Box">Box</option>
+          <option value="Cross-Chapter Box">Cross-Chapter Box</option>
+          <option value="Cross-WG Box">Cross-WG Box</option>
+          <option value="Appendix (A)">Appendix (A)</option>
+          <option value="Supplementary Material (SM)">Supplementary Material (SM)</option>
+          <option value="Frequently Asked Questions (FAQ)">Frequently Asked Questions (FAQ)</option>
+        </select>
+        <div class="hint">Where the figure/table appears within the selected chapter.</div>
+      </div>
+
+      <div class="field element-number-field">
+        <label for="element_number_${id}">Element number</label>
+        <input type="text" id="element_number_${id}" placeholder="e.g. 1 (optional)" />
+        <div class="hint">Optional. This is the Box/FAQ number within the chapter</div>
+      </div>
+      <div class="field">
+        <label for="element_type_${id}">Element type <span class="req">*</span></label>
+        <select id="element_type_${id}" class="element-type">
+          ${ELEMENT_TYPES.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('')}
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="figure_number_${id}">Figure/Table number <span class="req">*</span></label>
+        <input type="number" id="figure_number_${id}" min="1" step="1" placeholder="e.g. 1" />
+        <div class="hint">Number only.</div>
+      </div>
+
+      <div class="field full">
+        <div class="inline-note" id="element_preview_${id}">Full element label: --</div>
+      </div>
+
+      <div class="field">
+        <label for="data_rep_${id}">Data Representation <span class="req">*</span></label>
+        <select id="data_rep_${id}" class="data-rep">
+          <option value="">-- Select --</option>
+          ${DATA_REP.map(o=>`<option value="${o.value}">${o.label}</option>`).join('')}
+        </select>
+        <div class="hint">Whether the figure/table presents actual data.</div>
+      </div>
+      <div class="field"></div>
+
+      <div class="field full data-dependent hidden" id="nondata_note_wrap_${id}">
+        <div class="inline-note">"Non-data-based" selected: no other metadata fields are required for this record.</div>
+      </div>
+
+      <div class="field full data-dependent" id="sources_section_${id}">
+        <div class="subsection">
+          <div class="sub-head">
+            <h3>Input data sources</h3>
+            <button type="button" class="secondary small add-source" id="add_source_${id}">+ Add data source</button>
+          </div>
+          <div class="hint" style="margin-bottom:10px;">Add one entry per input dataset used in this figure/table. Select the category for each entry.</div>
+          <div id="sources_${id}" class="sources-list"></div>
+        </div>
+      </div>
+
+      <div class="field full data-dependent" id="docs_section_${id}">
+        <label>Relevant online documentation sources</label>
+        <div id="docs_${id}" class="docs-list"></div>
+        <div class="doc-actions">
+          <button type="button" class="secondary small add-doc" id="add_doc_${id}">+ Add documentation source</button>
+        </div>
+        <div class="hint">One source per cell. Use a full literature citation.</div>
+      </div>
+
+      <div class="field full data-dependent" id="notes_section_${id}">
+        <label for="notes_${id}">Notes</label>
+        <textarea id="notes_${id}" placeholder="Any notes, additional information on computation performed, version, etc."></textarea>
+      </div>
+    </div>
+    <div class="status" id="status_${id}"></div>
+  </div>`;
+}
+
+function addRecord(){
+  recordCount += 1;
+  const id = uid('r');
+  const container = document.getElementById('records');
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = recordTemplate(id, recordCount);
+  const node = wrapper.firstElementChild;
+  container.appendChild(node);
+  wireRecord(node);
+  addSourceEntry(node);
+  addDocRow(node);
+  return node;
+}
+
+function wireRecord(node){
+  node.querySelector('.data-rep').addEventListener('change', () => syncRecordVisibility(node));
+  node.querySelector('#add_source_' + node.dataset.id).addEventListener('click', () => addSourceEntry(node));
+  node.querySelector('#add_doc_' + node.dataset.id).addEventListener('click', () => addDocRow(node));
+  ['report','chapter','element_location','element_number','element_type','figure_number'].forEach(k => {
+    const el = node.querySelector('#' + k + '_' + node.dataset.id);
+    if (el) { el.addEventListener('input', () => syncElementInfo(node)); el.addEventListener('change', () => syncElementInfo(node)); }
+  });
+  syncElementInfo(node);
+  syncRecordVisibility(node);
+}
+
+function composeElementLabel(node){
+  const id = node.dataset.id;
+  const report = vById('report_'+id);
+  const chapter = vById('chapter_'+id);
+  const location = vById('element_location_'+id);
+  const elemNum = vById('element_number_'+id);
+  const type = vById('element_type_'+id);
+  const figNum = vById('figure_number_'+id);
+  if (!report || !type) return '';
+
+  if (report === 'SPM' || report === 'TS') {
+    return type + ' ' + report + (figNum ? '.' + figNum : '');
+  }
+
+  if (!chapter) return '';
+  if (chapter === 'Interactive Atlas (AI)') {
+    return type + ' AI' + (figNum ? '.' + figNum : '');
+  }
+
+  const chapterNum = chapter.replace(/^Chapter\s+/, '');
+  if (location === 'Main Chapter') return type + ' ' + chapterNum + (figNum ? '.' + figNum : '');
+  if (location === 'Appendix (A)') return type + ' ' + chapterNum + '.A' + (figNum ? '.' + figNum : '');
+  if (location === 'Supplementary Material (SM)') return type + ' ' + chapterNum + '.SM' + (figNum ? '.' + figNum : '');
+
+  let contextName = location;
+  if (location === 'Cross-WG Box') contextName = 'Cross-Working Group Box';
+  if (location === 'Frequently Asked Questions (FAQ)') contextName = 'Frequently Asked Questions';
+  const boxNum = chapterNum + (elemNum ? '.' + elemNum : '');
+  return contextName + ' ' + boxNum + ', ' + type + (figNum ? ' ' + figNum : '');
+}
+
+function syncElementInfo(node){
+  const id = node.dataset.id;
+  const report = vById('report_'+id);
+  const isMainReport = report === 'Main report';
+  const chapter = vById('chapter_'+id);
+  const isChapter = isMainReport && chapter && chapter.indexOf('Chapter ') === 0;
+
+  const chapterInput = node.querySelector('#chapter_'+id);
+  const chapterField = chapterInput ? chapterInput.closest('.chapter-field') : null;
+  if (chapterField) chapterField.classList.toggle('hidden', !isMainReport);
+  if (!isMainReport && chapterInput && chapterInput.value) chapterInput.value = '';
+
+  const locInput = node.querySelector('#element_location_'+id);
+  const locField = locInput ? locInput.closest('.location-field') : null;
+  if (locField) locField.classList.toggle('hidden', !isChapter);
+  const location = vById('element_location_'+id);
+  const showElemNum = isChapter && location !== 'Main Chapter';
+  const elemInput = node.querySelector('#element_number_'+id);
+  const elemField = elemInput ? elemInput.closest('.element-number-field') : null;
+  if (elemField) elemField.classList.toggle('hidden', !showElemNum);
+  if (!showElemNum && elemInput && elemInput.value) elemInput.value = '';
+  const preview = node.querySelector('#element_preview_'+id);
+  if (preview) {
+    const label = composeElementLabel(node);
+    preview.textContent = 'Full element label: ' + (label || '--');
+  }
+}
+
+function syncRecordVisibility(node){
+  const rep = node.querySelector('#data_rep_' + node.dataset.id).value;
+  const isNon = rep === 'non-data-based';
+  const show = rep !== 'non-data-based';
+  node.querySelector('#nondata_note_wrap_' + node.dataset.id).classList.toggle('hidden', !isNon);
+  ['sources_section','docs_section','notes_section'].forEach(k => {
+    node.querySelector('#' + k + '_' + node.dataset.id).classList.toggle('hidden', !show);
+  });
+}
+
+function addSourceEntry(node){
+  const id = node.dataset.id;
+  const list = node.querySelector('#sources_' + id);
+  const sid = uid('s');
+  const wrap = document.createElement('div');
+  wrap.innerHTML = sourceTemplate(sid);
+  const entry = wrap.firstElementChild;
+  list.appendChild(entry);
+  wireSourceEntry(node, entry);
+  renumberSources(node);
+}
+
+function wireSourceEntry(node, entry){
+  const sid = entry.dataset.sid;
+  entry.querySelector('#cat_' + sid).addEventListener('change', () => syncSourceVisibility(entry));
+  entry.querySelector('.license-select').addEventListener('change', () => {
+    const other = entry.querySelector('#license_other_' + sid);
+    const show = entry.querySelector('#license_' + sid).value === 'Other (type below)';
+    other.classList.toggle('hidden', !show);
+    if (!show) other.value = '';
+  });
+  entry.querySelector('.remove-source').addEventListener('click', () => {
+    const list = node.querySelectorAll('.source-entry');
+    if (list.length <= 1) return;
+    entry.remove();
+    renumberSources(node);
+  });
+  syncSourceVisibility(entry);
+}
+
+function renumberSources(node){
+  const entries = node.querySelectorAll('.source-entry');
+  entries.forEach((e, i) => {
+    e.querySelector('h4').textContent = 'Data source ' + (i+1);
+    e.querySelector('.remove-source').style.display = entries.length === 1 ? 'none' : 'inline-block';
+  });
+}
+
+function syncSourceVisibility(entry){
+  const sid = entry.dataset.sid;
+  const cat = entry.querySelector('#cat_' + sid).value;
+  const isCmip = CMIP_CATEGORIES.includes(cat);
+  entry.querySelectorAll('.cmip-only').forEach(el => el.classList.toggle('hidden', !isCmip));
+  entry.querySelectorAll('.noncmip-only').forEach(el => el.classList.toggle('hidden', isCmip));
+  const ex = CMIP_EXAMPLES[cat];
+  const drsInput = entry.querySelector('#cmip_drs_' + sid);
+  const pidInput = entry.querySelector('#tracking_id_' + sid);
+  if (drsInput) drsInput.placeholder = ex ? ex.id : 'Full DRS path';
+  if (pidInput) pidInput.placeholder = ex ? ex.pid : 'e.g. hdl:21.14100/ce520bda-fe2c-37a5-9200-32bd56846dea';
+}
+
+function addDocRow(node, value=''){
+  const id = node.dataset.id;
+  const list = node.querySelector('#docs_' + id);
+  const row = document.createElement('div');
+  row.className = 'doc-row';
+  row.innerHTML = `
+    <textarea class="doc-input" placeholder="e.g. Friedlingstein, P. et al. (2025). Global Carbon Budget 2025. Earth System Science Data, 17, 965–1039. https://doi.org/10.5194/essd-17-965-2025"></textarea>
+    <button type="button" class="danger small remove-doc">Remove</button>
+  `;
+  row.querySelector('textarea').value = value;
+  row.querySelector('.remove-doc').addEventListener('click', () => { row.remove(); ensureOneDocRow(node); });
+  list.appendChild(row);
+  ensureOneDocRow(node);
+}
+function ensureOneDocRow(node){
+  const rows = node.querySelectorAll('.doc-row');
+  if (rows.length === 0) addDocRow(node);
+  const all = node.querySelectorAll('.doc-row');
+  all.forEach(r => r.querySelector('.remove-doc').style.display = all.length === 1 ? 'none' : 'inline-block');
+}
+
+function vById(id){ const el = document.getElementById(id); return el ? el.value.trim() : ''; }
+function nById(id){ const el = document.getElementById(id); if(!el) return null; const v=el.value.trim(); if(v==='') return null; const n=Number(v); return Number.isFinite(n)?n:NaN; }
+function getDocs(node){ return Array.from(node.querySelectorAll('.doc-input')).map(t=>t.value.trim()).filter(Boolean); }
+function getLicense(sid){
+  const sel = document.getElementById('license_'+sid); if(!sel) return '';
+  if (sel.value === 'Other (type below)') return vById('license_other_'+sid);
+  return sel.value;
+}
+function isValidDoi(v){ return /^https:\/\/doi\.org\/.+/i.test(v); }
+
+function collectRecord(node, index){
+  const errors = [];
+  const label = 'Record ' + (index+1);
+  const id = node.dataset.id;
+  const report = vById('report_'+id);
+  const chapter = vById('chapter_'+id);
+  const elementLocation = vById('element_location_'+id);
+  const elementNumber = vById('element_number_'+id);
+  const elementType = vById('element_type_'+id);
+  const figureNumberRaw = vById('figure_number_'+id);
+  const elementLabel = composeElementLabel(node);
+  const isMainReport = report === 'Main report';
+  const isChapter = isMainReport && chapter && chapter.indexOf('Chapter ') === 0;
+  const figureNumber = figureNumberRaw === '' ? null : Number(figureNumberRaw);
+  const dataRep = vById('data_rep_'+id);
+
+  if (!report) errors.push(label + ': "Report" is required.');
+  if (isMainReport && !chapter) errors.push(label + ': "Chapter" is required for the main report.');
+  if (isChapter && !elementLocation) errors.push(label + ': "Element location" is required for chapter elements.');
+  if (isChapter && elementNumber && !/^\d+$/.test(elementNumber)) errors.push(label + ': "Element number" should be a whole number when provided.');
+  if (!elementType) errors.push(label + ': "Element type" is required.');
+  if (figureNumberRaw === '') errors.push(label + ': "Figure/Table number" is required.');
+  else if (Number.isNaN(figureNumber) || !Number.isInteger(figureNumber) || figureNumber < 1) errors.push(label + ': "Figure/Table number" must be a whole number greater than or equal to 1.');
+  if (!dataRep) errors.push(label + ': "Data Representation" is required.');
+
+  const chapterSection = isMainReport ? (chapter || null) : (report || null);
+  const chapterNumber = isChapter ? chapter.replace(/^Chapter\s+/, '') : null;
+
+  const obj = {
+    report: report || null,
+    chapter: isMainReport ? (chapter || null) : null,
+    element_type: elementType,
+    element_number: figureNumber,
+    chapter_section: chapterSection,
+    chapter_number: chapterNumber,
+    element_location: isChapter ? elementLocation : null,
+    element_context_number: isChapter ? (elementNumber || null) : null,
+    element_label: elementLabel,
+    data_representation: dataRep
+  };
+  if (dataRep !== 'data-based') return {obj, errors, node};
+
+  const sourceEntries = Array.from(node.querySelectorAll('.source-entry'));
+  if (sourceEntries.length === 0) errors.push(label + ': At least one data source is required.');
+  const sources = sourceEntries.map((entry, si) => {
+    const sid = entry.dataset.sid;
+    const cat = vById('cat_'+sid);
+    const sLabel = label + ' / Data source ' + (si+1);
+    const base = { data_source_category: cat };
+
+    if (!CMIP_CATEGORIES.includes(cat)) {
+      const inputName = vById('input_name_'+sid);
+      const doi = vById('doi_'+sid);
+      const variable = vById('variable_'+sid);
+      const version = vById('version_'+sid);
+      const license = getLicense(sid);
+
+      // geo per source (G) - required for Other (non-CMIP)
+      const latN = nById('lat_n_'+sid), latS = nById('lat_s_'+sid), lonE = nById('lon_e_'+sid), lonW = nById('lon_w_'+sid);
+      [['North latitude', latN], ['South latitude', latS], ['East longitude', lonE], ['West longitude', lonW]].forEach(([name,v]) => {
+        if (v === null) errors.push(sLabel + ': "' + name + '" is required.');
+        else if (Number.isNaN(v)) errors.push(sLabel + ': "' + name + '" must be a number.');
+      });
+      if (latN!=null && !Number.isNaN(latN) && (latN < -90 || latN > 90)) errors.push(sLabel + ': North latitude must be between -90 and 90.');
+      if (latS!=null && !Number.isNaN(latS) && (latS < -90 || latS > 90)) errors.push(sLabel + ': South latitude must be between -90 and 90.');
+      if (lonE!=null && !Number.isNaN(lonE) && (lonE < -180 || lonE > 180)) errors.push(sLabel + ': East longitude must be between -180 and 180.');
+      if (lonW!=null && !Number.isNaN(lonW) && (lonW < -180 || lonW > 180)) errors.push(sLabel + ': West longitude must be between -180 and 180.');
+      if (latN!=null && latS!=null && !Number.isNaN(latN) && !Number.isNaN(latS) && latS > latN) errors.push(sLabel + ': South latitude cannot be greater than North latitude.');
+
+      if (!inputName) errors.push(sLabel + ': "Input Data Name" is required for Other sources.');
+      if (!doi) errors.push(sLabel + ': "DOI" is required for Other sources.');
+      if (doi && !isValidDoi(doi)) errors.push(sLabel + ': "DOI" must be in format https://doi.org/...');
+      if (!variable) errors.push(sLabel + ': "Variable" is required for Other sources.');
+      if (!version) errors.push(sLabel + ': "Version" is required for Other sources.');
+      return Object.assign(base, {
+        input_data_name: inputName,
+        doi: doi,
+        variable: variable,
+        version: version,
+        license_type: license || null,
+        geographical_coverage: { north_latitude: latN, south_latitude: latS, east_longitude: lonE, west_longitude: lonW }
+      });
+    } else {
+      const drs = vById('cmip_drs_'+sid);
+      const tracking = vById('tracking_id_'+sid);
+      if (!drs) errors.push(sLabel + ': "CMIP Data ID" is required for CMIP sources.');
+      if (!tracking) errors.push(sLabel + ': "CMIP Dataset PID" is required for CMIP sources.');
+      const expectedTokens = CMIP_TOKEN_COUNTS[cat];
+      const idBase = drs.split('|')[0];
+      if (drs && expectedTokens && idBase.split('.').length !== expectedTokens) errors.push(sLabel + ': "CMIP Data ID" should contain ' + expectedTokens + ' dot-separated tokens for ' + cat + '.');
+      return Object.assign(base, {
+        cmip_data_reference_syntax: drs,
+        dataset_store_tracking_id_pid: tracking
+      });
+    }
+  });
+
+  obj.input_data_sources = sources;
+  const docs = getDocs(node);
+  obj.relevant_online_documentation_sources = docs.length ? docs : null;
+  obj.notes = vById('notes_'+id) || null;
+  return {obj, errors, node};
+}
+
+function buildAll(){
+  const nodes = Array.from(document.querySelectorAll('.record'));
+  const allErrors = [];
+  const data = [];
+  nodes.forEach((node, i) => {
+    const {obj, errors} = collectRecord(node, i);
+    const st = node.querySelector('#status_' + node.dataset.id);
+    if (errors.length) { st.className = 'status err'; st.textContent = errors.map(e => e.replace(/^Record \d+( \/ Data source \d+)?: /,'')).join('\n'); }
+    else { st.className = 'status ok'; st.textContent = 'Valid.'; }
+    allErrors.push(...errors); data.push(obj);
+  });
+  return {data, errors: allErrors};
+}
+
+function downloadJson(){
+  const {data, errors} = buildAll();
+  const gs = document.getElementById('globalStatus');
+  if (errors.length) { gs.className='status err'; gs.textContent='Please fix ' + errors.length + ' issue(s) before downloading.'; showPreview(data); return; }
+  gs.className='status ok'; gs.textContent='JSON ready. Download started.';
+  const payload = data[0] || {};
+  const labelPart = String(payload.element_label || ((payload.element_type || '') + ' ' + (payload.element_number == null ? '' : payload.element_number))).replace(/[^A-Za-z0-9.]+/g, '-').replace(/^-+|-+$/g, '') || 'record';
+  const fileName = 'ipcc_' + labelPart + '_' + new Date().toISOString().slice(0,10) + '.json';
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = fileName;
+  const fh = document.getElementById('filenameHint');
+  if (fh) fh.textContent = 'File name: ' + fileName;
+  document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },0);
+  showPreview(data);
+}
+function showPreview(data){
+  const payload = (data && data.length) ? data[0] : (data || {});
+  document.getElementById('previewOut').textContent = JSON.stringify(payload, null, 2);
+}
+
+document.getElementById('downloadBtn').addEventListener('click', downloadJson);
+document.getElementById('previewBtn').addEventListener('click', () => {
+  const {data, errors} = buildAll();
+  const gs = document.getElementById('globalStatus');
+  if (errors.length) { gs.className='status err'; gs.textContent='Preview updated. ' + errors.length + ' issue(s) found.'; }
+  else { gs.className='status ok'; gs.textContent='Preview updated. No issues found.'; }
+  showPreview(data); document.getElementById('previewWrap').open = true;
+});
+
+addRecord();
+</script>
+</body>
+</html>
